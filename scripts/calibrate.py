@@ -4,8 +4,8 @@ Run from the repo root, e.g.:
     uv run python scripts/calibrate.py --name row4_dice
 
 Only pixels near the heart are used (see cardioseg.evaluation.calibration). Prints the
-cross-entropy and the average confidence before and after, and writes
-checkpoints/<name>/temperature.json. Validation only: the test set is not touched.
+average confidence, the calibration error (ECE) and the cross-entropy before and after,
+and writes checkpoints/<name>/temperature.json. Validation only: the test set is not touched.
 """
 
 import argparse
@@ -20,8 +20,10 @@ from cardioseg.data.splits import load_splits
 from cardioseg.evaluation.calibration import (
     TEMPERATURES,
     collect_heart_pixels,
+    expected_calibration_error,
     fit_temperature,
     loss_at_temperature,
+    reliability_bins,
 )
 from cardioseg.models.unet import UNet
 from cardioseg.training.loop import pick_device
@@ -79,6 +81,10 @@ def main() -> None:
         "loss_after": loss_at_temperature(logits, labels, temperature),
         "confidence_before": mean_confidence(logits, 1.0),
         "confidence_after": mean_confidence(logits, temperature),
+        "ece_before": expected_calibration_error(logits, labels, 1.0),
+        "ece_after": expected_calibration_error(logits, labels, temperature),
+        "bins_before": reliability_bins(logits, labels, 1.0),
+        "bins_after": reliability_bins(logits, labels, temperature),
     }
 
     print(f"\nBest temperature: {temperature:.2f}")
@@ -87,13 +93,13 @@ def main() -> None:
     print(
         f"{'Confidence':16}{result['confidence_before']:>10.1%}{result['confidence_after']:>10.1%}"
     )
+    print(f"{'ECE':16}{result['ece_before']:>10.1%}{result['ece_after']:>10.1%}")
     print(
         f"{'Cross-entropy':16}{result['loss_before']:>10.4f}{result['loss_after']:>10.4f}"
     )
 
     out_file = run_dir / "temperature.json"
-    rounded = {k: round(v, 4) if isinstance(v, float) else v for k, v in result.items()}
-    out_file.write_text(json.dumps(rounded, indent=2) + "\n")
+    out_file.write_text(json.dumps(result, indent=2) + "\n")
     print(f"\nSaved to {out_file}")
 
 
