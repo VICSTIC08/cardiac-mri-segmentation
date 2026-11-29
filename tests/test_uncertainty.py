@@ -9,6 +9,7 @@ from cardioseg.evaluation.ensemble import Ensemble
 from cardioseg.evaluation.uncertainty import (
     entropy,
     kept_mean,
+    labels_on_original_grid,
     rank_correlation,
     scan_scores,
     uncertainty_maps,
@@ -58,7 +59,8 @@ def test_members_that_contradict_each_other_disagree():
 def test_scan_with_no_predicted_heart_scores_as_unsure_as_possible():
     ensemble = Ensemble([Fixed(0.97, 0.01, 0.01, 0.01)])  # background everywhere
     maps = uncertainty_maps(ensemble, fake_scan(), torch.device("cpu"))
-    assert scan_scores(maps) == {"entropy": 1.0, "disagreement": 1.0}
+    scores = scan_scores(maps)
+    assert scores["entropy"] == scores["disagreement"] == scores["doubt"] == 1.0
 
 
 def test_kept_mean_drops_the_most_uncertain_scans():
@@ -71,3 +73,23 @@ def test_kept_mean_drops_the_most_uncertain_scans():
 def test_rank_correlation_known_answers():
     assert rank_correlation([1, 2, 3, 4], [10, 20, 30, 40]) == pytest.approx(1.0)
     assert rank_correlation([1, 2, 3, 4], [40, 30, 20, 10]) == pytest.approx(-1.0)
+
+
+def test_labels_go_back_to_the_scan_grid():
+    ensemble = Ensemble([Fixed(0.1, 0.1, 0.1, 0.7)])
+    scan = fake_scan()
+    maps = uncertainty_maps(ensemble, scan, torch.device("cpu"))
+    labels = labels_on_original_grid(maps, scan)
+    assert labels.shape == scan.image.shape
+    assert (labels == 3).all()
+
+
+def test_confident_scores_give_low_doubt_and_low_energy():
+    sure = uncertainty_maps(
+        Ensemble([Fixed(0.97, 0.01, 0.01, 0.01)]), fake_scan(), torch.device("cpu")
+    )
+    unsure = uncertainty_maps(
+        Ensemble([Fixed(0.4, 0.2, 0.2, 0.2)]), fake_scan(), torch.device("cpu")
+    )
+    assert sure["doubt"].max() == pytest.approx(0.03, abs=1e-5)
+    assert unsure["doubt"].min() == pytest.approx(0.6, abs=1e-5)
