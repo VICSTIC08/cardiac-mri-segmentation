@@ -1,0 +1,2 @@
+# Keep the exploration notebooks out of GitHub's language bar, so the repo shows as Python.
+*.ipynb linguist-documentation
