@@ -1,8 +1,11 @@
 """Where is the ensemble unsure? Per-pixel uncertainty maps and one score per scan.
 
-Two kinds of "unsure", both scaled so 0 = certain and 1 = a four-way coin flip:
+Four ways to measure "unsure". The first three run from 0 (certain) to 1:
     entropy       how spread out the final probabilities are at a pixel
     disagreement  how much of that spread comes from the members contradicting each other
+    doubt         1 - the biggest probability (the simplest score there is)
+    energy        -log(sum(exp(scores))): high when all four raw scores are low, meaning
+                  the pixel looks like nothing the model was trained on (no fixed range)
 """
 
 import math
@@ -19,6 +22,7 @@ from cardioseg.data.preprocessing import (
 )
 from cardioseg.evaluation.calibration import near_heart
 from cardioseg.evaluation.ensemble import Ensemble
+from cardioseg.evaluation.predict import resize_nearest, uncrop
 
 
 def entropy(probs: torch.Tensor) -> torch.Tensor:
@@ -32,7 +36,8 @@ def uncertainty_maps(
 ) -> dict[str, np.ndarray]:
     """Run the ensemble on every slice of one scan, on the 224 x 224 grid.
 
-    Returns image, labels, entropy and disagreement, each (slices, 224, 224).
+    Returns image, labels, entropy, disagreement, doubt and energy, each
+    (slices, 224, 224), plus the scan's size before cropping (needed to map labels back).
     """
     ensemble.eval()
     resampled = normalize(resample_in_plane(scan.image, scan.spacing, is_mask=False))
@@ -41,7 +46,8 @@ def uncertainty_maps(
         1
     )
 
-    members = ensemble.member_probabilities(batch.to(device)).cpu()  # (M, S, 4, H, W)
+    logits = ensemble.member_logits(batch.to(device)).cpu()  # (M, S, 4, H, W)
+    members = torch.softmax(logits, dim=2)
     average = members.mean(dim=0)
     final = torch.softmax(average.clamp_min(1e-12).log() / temperature, dim=1)
     # Disagreement = entropy of the average minus the average of the members' entropies.
@@ -53,6 +59,9 @@ def uncertainty_maps(
         "labels": final.argmax(dim=1).numpy(),
         "entropy": entropy(final).numpy(),
         "disagreement": disagreement.clamp_min(0).numpy(),
+        "doubt": (1 - final.max(dim=1).values).numpy(),
+        "energy": (-torch.logsumexp(logits, dim=2)).mean(dim=0).numpy(),
+        "resampled_shape": resampled.shape[:2],
     }
 
 
@@ -60,15 +69,28 @@ def scan_scores(maps: dict[str, np.ndarray]) -> dict[str, float]:
     """One number per scan: the average uncertainty near the PREDICTED heart.
 
     The experts' labels are not used, because a real new scan would not have any.
-    If no heart was predicted at all, the scan scores 1.0: as unsure as it gets.
+    If no heart was predicted at all, the 0-to-1 scores are 1.0 (as unsure as it gets)
+    and energy is averaged over the whole image.
     """
     near = near_heart(torch.from_numpy(maps["labels"])).numpy()
     if not near.any():
-        return {"entropy": 1.0, "disagreement": 1.0}
+        return {
+            "entropy": 1.0,
+            "disagreement": 1.0,
+            "doubt": 1.0,
+            "energy": float(maps["energy"].mean()),
+        }
     return {
-        "entropy": float(maps["entropy"][near].mean()),
-        "disagreement": float(maps["disagreement"][near].mean()),
+        name: float(maps[name][near].mean())
+        for name in ("entropy", "disagreement", "doubt", "energy")
     }
+
+
+def labels_on_original_grid(maps: dict[str, np.ndarray], scan: Scan) -> np.ndarray:
+    """Send the 224 x 224 labels back to the scan's own grid, the same way predict_scan does."""
+    labels = maps["labels"].transpose(1, 2, 0).astype(np.uint8)  # (H, W, slices)
+    labels = uncrop(labels, maps["resampled_shape"])
+    return resize_nearest(labels, scan.image.shape[:2])
 
 
 def rank_correlation(a: list[float], b: list[float]) -> float:

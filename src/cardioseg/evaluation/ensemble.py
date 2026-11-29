@@ -42,9 +42,13 @@ class Ensemble(torch.nn.Module):
         super().__init__()
         self.members = torch.nn.ModuleList(members)
 
+    def member_logits(self, images: torch.Tensor) -> torch.Tensor:
+        """Each member's raw scores, stacked: (members, B, 4, H, W)."""
+        return torch.stack([m(images) for m in self.members])
+
     def member_probabilities(self, images: torch.Tensor) -> torch.Tensor:
         """Each member's probabilities, stacked: (members, B, 4, H, W)."""
-        return torch.stack([torch.softmax(m(images), dim=1) for m in self.members])
+        return torch.softmax(self.member_logits(images), dim=2)
 
     def forward(self, images: torch.Tensor) -> torch.Tensor:
         return self.member_probabilities(images).mean(dim=0).clamp_min(1e-12).log()
