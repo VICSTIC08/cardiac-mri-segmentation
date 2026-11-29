@@ -15,6 +15,45 @@ The full record behind the numbers in the [README](README.md): how the data was 
 - Rules fixed in advance: compare runs on validation Dice and HD95, never on loss; choose the final configuration before looking at the test set; run the test set once and report it whatever it shows.
 - Validation numbers are slightly optimistic, because the same 20 patients also picked each run's best epoch.
 
+## Design decisions
+
+**Data and environment**
+- Python 3.12 with [uv](https://docs.astral.sh/uv/) and a committed lockfile, so the environment is exactly reproducible. CI installs CPU-only PyTorch on Linux.
+- Voxel spacing is read from every file header, because it varies between patients. The loader fails loudly if an image and its mask have different shapes.
+- Data and model weights are never committed (see [Data, citation and licence](README.md#data-citation-and-licence)).
+
+**Preprocessing**
+- Resample in-plane to 1.25 mm so a heart is the same size in pixels in every scan. The slice spacing (about 10 mm) is left alone. Masks use nearest-neighbour interpolation; bilinear interpolation created non-label values such as 0.01.
+- Z-score each volume, because MRI intensities have no fixed units.
+- Centre crop/pad to 224 x 224 pixels (280 mm). Across all 200 training masks, the farthest heart edge is 134 mm from the image centre (patient046), inside the 140 mm half-width.
+
+**Split**
+- Split by patient, never by slice. Slices from one patient are near-duplicates, so a slice-level split would leak.
+- Stratified: 4 validation patients from each of the 5 diagnosis groups (dilated cardiomyopathy, hypertrophic cardiomyopathy, previous heart attack, abnormal right ventricle, normal), seed 42, committed as [splits/acdc.json](splits/acdc.json). That leaves 80 patients for training. The 50 official test patients were used exactly once.
+
+**Augmentation**
+- One random geometric transform (rotation ±15°, scale 0.9-1.1, shift ±10 px) is drawn once and applied identically to the image and its mask (bilinear vs nearest-neighbour), followed by brightness, contrast and noise changes on the image only. No flips: a mirrored heart puts the right ventricle on the wrong side, which never happens in real scans.
+- [Why this has its own test](README.md#testing).
+
+**Model**
+- 2D, slice by slice, rather than 3D. Slices are about 10 mm apart while pixels are about 1.5 mm, and patients have between 6 and 21 slices.
+- U-Net (channels 32 to 512, five resolution levels): the encoder learns *what* is in the image, the decoder recovers *where*, and skip connections keep boundaries sharp. 7,762,564 parameters plain; 8,201,464 with residual blocks and attention gates.
+
+**Loss and training**
+- Cross-entropy + soft Dice (Dice averaged over the three heart structures, background excluded). Cross-entropy is stable; Dice stops the small structures from being drowned out by the background. Tested as its own ablation row.
+- Adam, learning rate 1e-3, batch size 8, 50 epochs, seed 0, on an Apple Silicon laptop GPU (PyTorch MPS). The checkpoint with the lowest validation loss is kept.
+
+**Evaluation**
+- Dice and HD95 are implemented from scratch in NumPy/SciPy and checked by known-answer tests and a brute-force HD95 comparison over all boundary-point pairs.
+- Metrics are computed per patient in 3D, in the original scan grid and in real units. No pixel accuracy: with about 90% background, it is meaningless.
+- HD95 is coarse along the slice axis. Many values are exactly 10.0 mm, which is one slice gap (an extra or missing slice at the base or apex of the heart). That is expected, not a bug.
+
+**Post-processing**
+- Keep the largest 3D connected component of each structure. On validation this removed stray predictions far from the heart (patient009's RV HD95 went from 93.7/87.1 mm to 11.4/15.7 mm at ED/ES with the first model). It can also delete real tissue, because the myocardium and RV can legitimately appear in separate pieces at the base of the heart or across slice gaps, so both raw and post-processed numbers are reported.
+
+**Model selection**
+- Every choice was made on the validation set. The final configuration was fixed before the test set was touched, and the test set was evaluated once (raw and post-processed in the same run, both reported).
+
 ## Training runs
 
 Shared settings: Adam, learning rate 1e-3, batch size 8, 50 epochs, seed 0, Apple Silicon laptop GPU (PyTorch MPS). Augmentation: one paired random affine per slice (rotation ±15°, scale 0.9-1.1, shift ±10 px), then contrast (×0.9-1.1) and brightness (±0.1) and, half of the time, Gaussian noise (sd 0.05) on the image only. The checkpoint with the lowest validation loss is kept.
@@ -31,6 +70,10 @@ Shared settings: Adam, learning rate 1e-3, batch size 8, 50 epochs, seed 0, Appl
 - Wall-clock times are rough. The laptop was sometimes in use during training, which slowed some epochs considerably, so they are not a speed benchmark.
 - Residual blocks add a 1x1 convolution shortcut wherever a block changes its number of channels (every block here does): +351,136 parameters. Attention gates add +87,764.
 - Each run's exact settings are saved in `checkpoints/<run>/config.json`; per-epoch losses in `history.csv` ([loss curves](figures/loss_curves.png)).
+
+![Training and validation loss per run](figures/loss_curves.png)
+
+*Training and validation loss for each ablation run (log scale); the dot marks the saved checkpoint (lowest validation loss). Losses are comparable within a run, not across runs: the last run adds a Dice term, which changes the scale.*
 
 ## Ablation (validation)
 
