@@ -4,36 +4,34 @@ A tested, reproducible PyTorch pipeline that outlines the heart in cardiac MRI (
 
 ![CI](https://github.com/VICSTIC08/cardiac-mri-segmentation/actions/workflows/ci.yml/badge.svg)
 
-## Results at a glance
+## Results
 
 On the 50 held-out ACDC test patients, evaluated once after all choices were made on validation:
 
 - **Dice:** 0.943 left ventricle, 0.909 right ventricle, 0.903 myocardium.
 - **Ejection fraction:** left-ventricular EF within 2.5 percentage points, on average, of the EF computed from the experts' manual segmentations (correlation r = 0.988).
-- **Benchmark:** 0.002 to 0.016 Dice below the winner of the 2017 ACDC challenge on the same 50 patients, for every structure and phase, using a single 2D model trained on a laptop ([details and caveats](#comparison-with-the-2017-challenge-winner)).
-- **Engineering:** 48 tests and GitHub Actions CI, a leakage-free patient-level split, a controlled ablation study, and evaluation in real units (mm, mL, g) on each patient's original scan grid.
+- **Benchmark:** 0.002 to 0.016 Dice below the winner of the 2017 ACDC challenge on the same 50 patients, using a single 2D model trained on a laptop.
+- **Engineering:** 50+ tests and GitHub Actions CI, a leakage-free patient-level split, a controlled ablation study, and evaluation in real units (mm, mL, g) on each patient's original scan grid.
 
 ![LV ejection fraction: model vs experts on the 50 test patients](figures/ef_agreement.png)
 
-*Left: left-ventricular EF from the model vs from the experts' masks, one dot per test patient. Right: Bland-Altman plot of the differences. On average the model reads 1.5 points high, and 95% of differences are expected to fall between -5.2 and +8.2 points.*
+*Left: left-ventricular EF from the model vs from the experts' masks, one dot per test patient. Right: Bland-Altman plot of the differences. The model reads 1.5 points high on average, with 95% limits of agreement of -5.2 to +8.2 points.*
 
 <p align="center"><img src="figures/test_gallery.png" width="62%" alt="The model's outlines next to the experts' on one test patient from each diagnosis group"></p>
 
-*One held-out test patient from each of the five diagnosis groups, at end-diastole, mid-ventricle. No patient was hand-picked: each row is the patient with the median mean Dice in its group, so these are typical results, not the best ones. The hypertrophic cardiomyopathy row shows a real failure: the model misses part of the right ventricle.*
+*One test patient from each of the five diagnosis groups, at end-diastole, mid-ventricle. Each row is the patient with the median mean Dice in its group, not a hand-picked one.*
 
-**Contents:** [What it does](#what-it-does) · [Results](#results-test-set) · [Ablation](#ablation-study-validation-set) · [Design decisions](#design-decisions) · [Testing](#testing) · [Reproduce](#reproduce) · [Limitations](#limitations) · [Roadmap](#roadmap-v2) · [Data, citation and licence](#data-citation-and-licence)
-
-Full experiment log: [EXPERIMENTS.md](EXPERIMENTS.md). Per-patient results: [results/](results/).
+The full record is in [EXPERIMENTS.md](EXPERIMENTS.md). Individual patient results are in [results/](results/).
 
 ## What it does
 
 ```
 ACDC scan (NIfTI) + Info.cfg
-  -> load the end-diastole (ED) and end-systole (ES) frames, voxel spacing from the file header
+  -> load the end-diastole (ED) and end-systole (ES) frames + voxel spacing from the file header
   -> resample in-plane to 1.25 mm -> z-score -> centre crop/pad to 224 x 224
   |
-  |-- training:    2D slices -> paired augmentation -> U-Net -> cross-entropy + Dice loss -> Adam
-  |                keep the epoch with the lowest validation loss
+  |-- training:    2D slices -> paired augmentation -> U-Net -> cross-entropy + Dice loss
+  |                -> save the epoch with the lowest validation loss
   |
   '-- evaluation:  every slice of the 3D scan -> U-Net -> argmax
                    -> keep the largest 3D connected component per structure
@@ -41,16 +39,14 @@ ACDC scan (NIfTI) + Info.cfg
                    -> Dice, HD95 (mm), volumes (mL), ejection fraction (%), myocardial mass (g)
 ```
 
-A few terms used below:
-
-- **ED / ES:** end-diastole (heart fullest) and end-systole (heart emptiest), the two time points ACDC annotates.
-- **Ejection fraction (EF):** the share of blood pumped out per beat, (EDV - ESV) / EDV, from the ED and ES volumes. A low left-ventricular EF is a key sign of heart failure.
+- **ED / ES:** end-diastole (fullest) and end-systole (emptiest), reported by the ACDC dataset.
+- **Ejection fraction (EF):** the share of blood pumped out per beat, (EDV - ESV) / EDV.
 - **Dice:** overlap between the predicted and the reference region, from 0 (none) to 1 (perfect).
-- **HD95:** the 95th-percentile distance between the predicted and reference boundaries, in mm. It measures how far the outline strays.
+- **HD95:** the 95th-percentile distance between the predicted and reference boundaries, in mm.
 
-## Results (test set)
+## Test set results
 
-Final model: U-Net with residual blocks and attention gates, trained with cross-entropy + Dice loss, with largest-component post-processing. Scored on ACDC patients 101-150 (the official test set, 10 per diagnosis group). All metrics are computed per patient in 3D, in each scan's original resolution.
+The final model is a U-Net with residual blocks and attention gates, trained with cross-entropy + Dice loss, with largest-component post-processing. It is scored on ACDC patients 101-150 in 3D, at each scan's original resolution.
 
 | | RV | Myocardium | LV |
 |---|---|---|---|
@@ -69,7 +65,7 @@ Same 50 test patients. The winner's numbers are from Bernard et al. 2018 (Tables
 | Dice myocardium, ED / ES | 0.895 / 0.910 | 0.902 / 0.919 |
 | LV EF correlation | 0.988 | 0.991 |
 
-Caveats: these metrics come from this project's own evaluation code, not the challenge organisers' platform. The challenge reported the full Hausdorff distance rather than HD95, so distance metrics are deliberately left out of this comparison. The model is close to the winner, but it does not match or beat it.
+Note: the challenge reported the full Hausdorff distance, not HD95, so distances are not compared.
 
 ### Clinical measurements
 
@@ -84,16 +80,15 @@ Model vs the same measurement computed from the experts' masks (positive bias = 
 
 Myocardial mass = ED myocardium volume x 1.05 g/mL.
 
-What these numbers do and don't show:
+- The model places 49 of the 50 test patients on the correct side of 40% LV EF, a common threshold for heart failure with reduced ejection fraction.
+- The right ventricle is the weakest structure, especially at end-systole.
+- Post-processing made little difference on the test set (LV Dice 0.945 without it, 0.943 with it).
 
-- **Clinical cut-off.** 18 of the 50 test patients have an LV EF below 40% by the experts' masks, a common threshold for heart failure with reduced ejection fraction. The model puts 49 of 50 patients on the correct side of it. The exception is patient115 (previous heart attack): 43.5% from the model vs 36.5% from the experts.
-- **By diagnosis group,** LV EF mean absolute error ranges from 1.8 points (abnormal right ventricle) to 3.4 points (hypertrophic cardiomyopathy, where the thickened muscle squeezes the cavity to a slit at end-systole). The largest single LV EF error is 9.0 points (patient138, hypertrophic cardiomyopathy: 78.0% vs 69.0%).
-- **The right ventricle is the weakest structure, especially at end-systole.** One patient dominates the RV EF error: patient120 (previous heart attack) reads 77.5% vs 46.5%, because the model found only 11.0 mL of RV at end-systole where the experts drew 32.0 mL (ES RV Dice 0.472). Without this patient, the RV EF correlation is 0.883. EF divides by the volumes, so a small RV error at end-systole becomes a large EF error.
-- **Post-processing was roughly neutral on the test set** (LV Dice 0.945 raw vs 0.943 post-processed, LV EF error 2.3 vs 2.5 points), and the details show its trade-off. It fixed one stray right-ventricle prediction (patient135), but for patient142 (hypertrophic cardiomyopathy) the model's end-systolic LV came out in separate pieces and the filter deleted a real one: ES LV Dice fell from 0.899 to 0.673. That single patient accounts for the entire drop in mean LV Dice. Raw test numbers are in [EXPERIMENTS.md](EXPERIMENTS.md#raw-vs-post-processed-test-results).
+Details are in [EXPERIMENTS.md](EXPERIMENTS.md#test-results).
 
 ![One test patient from base to apex, at end-diastole and end-systole](figures/heartbeat_stack.png)
 
-*The model's outlines on one normal test patient (patient130), from the base of the heart to the apex, when the heart is fullest (ED, top) and most squeezed (ES, bottom). The ventricles shrink as the heart contracts, which is exactly what the ejection fraction measures. The base is the hardest part: at ES the heart pulls down through the slices, so the first slice holds no ventricle (the experts drew nothing there either), and in the second the model draws only part of the myocardium and misses a small left ventricle that the experts outlined.*
+*One test patient with a normal heart, from the base of the heart to the apex, at ED (top) and ES (bottom).*
 
 ## Ablation study (validation set)
 
@@ -107,76 +102,29 @@ Each row adds one change to the row above. All runs use the same seed, data and 
 | + Dice loss term | 0.887 | 0.902 | 0.949 | 6.9 | 4.2 | 3.3 | 2.2 | 5.9 |
 | + largest-component post-processing | 0.888 | 0.902 | 0.950 | 6.8 | 4.2 | 3.0 | 2.0 | 5.9 |
 
-Findings:
+- Residual blocks and attention gates did not measurably improve Dice (changes under 0.01).
+- Adding the Dice loss gave the only clear gain, about +0.01 Dice on the right ventricle. Myocardium HD95 rose from 3.1 to 4.2 mm.
+- Each row was trained once, so small differences may be noise.
 
-1. **Residual blocks and attention gates gave no measurable improvement.** Dice changed by less than 0.01 between neighbouring rows, which is within run-to-run noise for a single seed. Likely reasons: a U-Net of this depth (about 20 layers) has little vanishing-gradient problem for residual connections to solve, and its skip connections already give gradients a short path. The 224 x 224 crop also removes most of the background clutter that attention gates are meant to filter.
-2. **Adding the Dice loss term was the only change with a clear gain,** largest on the right ventricle (about +0.01 Dice). That fits what Dice loss does: cross-entropy is dominated by the background (about 90% of pixels), while Dice weights each structure equally. An extra run (plain U-Net + Dice loss, no residual or attention) also raised RV and myocardium Dice over plain cross-entropy, which points to the loss, not the architecture, as the source of the gain. See [EXPERIMENTS.md](EXPERIMENTS.md#extra-run-plain-u-net-with-dice-loss).
-3. **Trade-off:** myocardium HD95 rose from 3.1 to 4.2 mm when the Dice term was added.
-4. **Single seed:** differences this small should not be over-interpreted.
-
-The final model keeps residual blocks and attention gates even though they did not measurably help. It was chosen because it had the best validation numbers overall; the simpler plain U-Net + Dice loss is within noise of it.
-
-![Training and validation loss per run](figures/loss_curves.png)
-
-*Training and validation loss for each ablation run (log scale); the dot marks the saved checkpoint (lowest validation loss). Losses are comparable within a run, not across runs: the last run adds a Dice term, which changes the scale.*
+The final model is the row with the best validation numbers overall. A plain U-Net with Dice loss is within noise of it. More in [EXPERIMENTS.md](EXPERIMENTS.md#ablation-validation).
 
 ## Design decisions
 
-**Data and environment**
-- Python 3.12 with [uv](https://docs.astral.sh/uv/) and a committed lockfile, so the environment is exactly reproducible. CI installs CPU-only PyTorch on Linux.
-- Voxel spacing is read from every file header, because it varies between patients. The loader fails loudly if an image and its mask have different shapes.
-- Data and model weights are never committed (see [Data, citation and licence](#data-citation-and-licence)).
+- **Split by patient, not by slice.** Slices from one patient are near-duplicates, so splitting by slice would leak. Validation has 4 patients from each of the 5 diagnosis groups ([splits/acdc.json](splits/acdc.json)).
+- **Test set evaluated once,** after every choice was made on validation.
+- **Paired augmentation.** The same random transform is applied to the image and its mask, and a [test](#testing) checks they stay aligned.
+- **2D, slice by slice.** Slices are about 10 mm apart while pixels are about 1.5 mm.
+- **Nearest-neighbour resampling for masks,** so labels stay whole numbers.
+- **Cross-entropy + Dice loss.** Cross-entropy is stable, and Dice keeps the small structures from being outweighed by the background (about 90% of pixels).
+- **Metrics in real units.** Predictions are mapped back to each scan's original resolution before computing Dice, HD95 (mm) and volumes (mL). Dice and HD95 are implemented from scratch and tested against known answers.
 
-**Preprocessing**
-- Resample in-plane to 1.25 mm so a heart is the same size in pixels in every scan. The slice spacing (about 10 mm) is left alone. Masks use nearest-neighbour interpolation; bilinear interpolation created non-label values such as 0.01.
-- Z-score each volume, because MRI intensities have no fixed units.
-- Centre crop/pad to 224 x 224 pixels (280 mm). Across all 200 training masks, the farthest heart edge is 134 mm from the image centre (patient046), inside the 140 mm half-width.
-
-**Split**
-- Split by patient, never by slice. Slices from one patient are near-duplicates, so a slice-level split would leak.
-- Stratified: 4 validation patients from each of the 5 diagnosis groups (dilated cardiomyopathy, hypertrophic cardiomyopathy, previous heart attack, abnormal right ventricle, normal), seed 42, committed as [splits/acdc.json](splits/acdc.json). That leaves 80 patients for training. The 50 official test patients were used exactly once.
-
-**Augmentation**
-- One random geometric transform (rotation ±15°, scale 0.9-1.1, shift ±10 px) is drawn once and applied identically to the image and its mask (bilinear vs nearest-neighbour), followed by brightness, contrast and noise changes on the image only. No flips: a mirrored heart puts the right ventricle on the wrong side, which never happens in real scans.
-- [Why this has its own test](#testing).
-
-**Model**
-- 2D, slice by slice, rather than 3D. Slices are about 10 mm apart while pixels are about 1.5 mm, and patients have between 6 and 21 slices.
-- U-Net (channels 32 to 512, five resolution levels): the encoder learns *what* is in the image, the decoder recovers *where*, and skip connections keep boundaries sharp. 7,762,564 parameters plain; 8,201,464 with residual blocks and attention gates.
-
-**Loss and training**
-- Cross-entropy + soft Dice (Dice averaged over the three heart structures, background excluded). Cross-entropy is stable; Dice stops the small structures from being drowned out by the background. Tested as its own ablation row.
-- Adam, learning rate 1e-3, batch size 8, 50 epochs, seed 0, on an Apple Silicon laptop GPU (PyTorch MPS). The checkpoint with the lowest validation loss is kept.
-
-**Evaluation**
-- Dice and HD95 are implemented from scratch in NumPy/SciPy and checked by known-answer tests and a brute-force HD95 comparison over all boundary-point pairs.
-- Metrics are computed per patient in 3D, in the original scan grid and in real units. No pixel accuracy: with about 90% background, it is meaningless.
-- HD95 is coarse along the slice axis. Many values are exactly 10.0 mm, which is one slice gap (an extra or missing slice at the base or apex of the heart). That is expected, not a bug.
-
-**Post-processing**
-- Keep the largest 3D connected component of each structure. On validation this removed stray predictions far from the heart (patient009's RV HD95 went from 93.7/87.1 mm to 11.4/15.7 mm at ED/ES with the first model). It can also delete real tissue, because the myocardium and RV can legitimately appear in separate pieces at the base of the heart or across slice gaps, so both raw and post-processed numbers are reported.
-
-**Model selection**
-- Every choice was made on the validation set. The final configuration was fixed before the test set was touched, and the test set was evaluated once (raw and post-processed in the same run, both reported).
+The full list is in [EXPERIMENTS.md](EXPERIMENTS.md#design-decisions).
 
 ## Testing
 
-48 tests run in CI on every pull request and every push to `main`, alongside `ruff format --check` and `ruff check`. They use small synthetic arrays and files, so they need no dataset download.
+Tests run in CI on every pull request and every push to `main`, with `ruff` format and lint checks. They use small synthetic data, so no dataset download is needed.
 
-| File | Tests | What they check |
-|---|---|---|
-| `test_acdc.py` | 3 | reading Info.cfg, loading a patient, listing patients |
-| `test_preprocessing.py` | 6 | resampling keeps labels whole and real-world size; z-score; crop/pad keeps the centre |
-| `test_splits.py` | 4 | no patient in two splits; equal validation patients per group; same seed gives the same split |
-| `test_dataset.py` | 5 | slice counts, shapes and types; augmentation reaches image and mask; batching |
-| `test_augment.py` | 5 | image and mask stay aligned; a known 90° rotation; labels stay whole; same seed gives the same result |
-| `test_unet.py` | 8 | output shapes for every option; every layer receives gradient; attention scores lie in 0-1 |
-| `test_losses.py` | 4 | known answers (a perfect prediction gives near-zero loss; an unsure model gives cross-entropy ln 4); gradients flow |
-| `test_loop.py` | 2 | the model can overfit one tiny batch; evaluation does not change the weights |
-| `test_metrics.py` | 5 | Dice known answers; HD95 in mm, against brute force, NaN for an empty mask |
-| `test_predict.py` | 6 | the round trip to 224 x 224 and back; volumes and EF known answers; largest-component filter |
-
-**Why the augmentation test exists.** During a research internship, I diagnosed a rotation-induced coordinate distortion in an augmentation pipeline, which produced artifacts at structure boundaries. Image and mask must move together, so here `test_image_and_mask_stay_aligned` applies 20 random augmentations to a synthetic slice and checks that the bright region in the image and the labelled region in the mask stay within 1 pixel of each other. As a check that the test can actually fail, rotating the image by +15° and the mask by -15° misaligns them by 2.67 pixels, and the test catches it.
+**The augmentation test.** During a research internship, I diagnosed a rotation-induced coordinate distortion in an augmentation pipeline, which produced artifacts at structure boundaries. Here, `test_image_and_mask_stay_aligned` applies 20 random augmentations to a synthetic slice and checks that the image and the mask stay within 1 pixel of each other. Rotating the image by +15° and the mask by -15° misaligns them by 2.67 pixels, and the test catches it.
 
 ## Reproduce
 
@@ -186,7 +134,7 @@ Requirements: [uv](https://docs.astral.sh/uv/). The lockfile resolves for Apple 
 git clone https://github.com/VICSTIC08/cardiac-mri-segmentation.git
 cd cardiac-mri-segmentation
 uv sync                                       # exact locked environment
-uv run pytest -q                              # 48 tests, no data needed
+uv run pytest -q                              # no data needed
 uv run python scripts/download_acdc.py        # ACDC into data/acdc/{training,testing}
 ```
 
@@ -217,48 +165,27 @@ uv run python scripts/evaluate.py --name row4_dice --split test --data-dir data/
 uv run python scripts/make_figures.py --metrics checkpoints/row4_dice/test_metrics_postprocessed.csv
 ```
 
-Each run writes `best.pt`, `history.csv` and `config.json` to `checkpoints/<name>/`, and each evaluation writes a per-patient CSV there. `checkpoints/` is git-ignored; the CSVs behind the reported numbers are copied into [results/](results/). Seeds fix the initial weights, shuffling and augmentation, but GPU kernels are not guaranteed to be bit-for-bit deterministic, so a re-run can differ slightly.
-
-### Project layout
+Each run writes `best.pt`, `history.csv` and `config.json` to `checkpoints/<name>/` (git-ignored). The CSVs behind the reported numbers are in [results/](results/). Seeds are fixed, but GPU runs are not bit-for-bit deterministic, so a re-run can differ slightly.
 
 ```
-src/cardioseg/
-  data/         acdc.py (loading), preprocessing.py, splits.py, dataset.py, augment.py
-  models/       unet.py (U-Net with optional residual blocks and attention gates)
-  training/     losses.py (cross-entropy + soft Dice), loop.py
-  evaluation/   metrics.py (Dice, HD95), predict.py (full-scan prediction, volumes, EF)
-scripts/        download_acdc.py, make_splits.py, train.py, evaluate.py, ablation_table.py, make_figures.py
-tests/          48 tests, run in CI
-notebooks/      01: dataset exploration and a first EF by hand; 02: convolution by hand and a first model's predictions
-results/        ablation table, test summary, per-patient metrics
-figures/        the plots in this README
+src/cardioseg/   data/ (loading, preprocessing, split, dataset, augmentation), models/ (U-Net),
+                 training/ (losses, loop), evaluation/ (metrics, prediction, volumes and EF)
+scripts/         download, split, train, evaluate, ablation table, figures
+tests/           run in CI
+notebooks/       dataset exploration and a first EF by hand; convolution by hand and a first model
+results/         ablation table, test summary, per-patient metrics
+figures/         the plots in this README
 ```
-
-## From the build notebooks
-
-Three snapshots from the notebooks in [notebooks/](notebooks/), kept as they were made.
-
-![First look at the data: one ACDC slice and the experts' labels](figures/build/01_first_look.png)
-
-*Day 2, [01_explore_acdc.ipynb](notebooks/01_explore_acdc.ipynb): the first patient loaded from the raw NIfTI files, with the experts' labels overlaid. The same notebook computes a first ejection fraction by hand from the masks.*
-
-![A hand-written 3x3 vertical-edge filter applied to an MRI slice](figures/build/02_edge_filter.png)
-
-*[02_how_a_network_sees.ipynb](notebooks/02_how_a_network_sees.ipynb): one hand-written 3x3 edge filter run with `conv2d`. Every convolution layer in the U-Net does this same operation, with filters it learns instead of filters written by hand. Red and blue are opposite edge directions.*
-
-![First plain U-Net: MRI, experts' mask and prediction on a validation patient](figures/build/03_first_baseline.png)
-
-*The first trained model (plain U-Net, cross-entropy only, row 1 of the ablation) on three slices of a validation patient it never trained on. Already close to the experts; the final model's results are in the gallery above.*
 
 ## Limitations
 
-- **Single seed.** Every ablation row was trained once, so differences of a few thousandths of Dice are within noise.
-- **2D model.** Each slice is segmented independently, with no context from neighbouring slices.
-- **Small validation set** (20 patients), which also chose each run's checkpoint, so validation numbers are slightly optimistic.
-- **HD95 is coarse along the slice axis** (about 10 mm between slices).
-- **The right ventricle at end-systole is the weakest structure**, and RV EF errors can be large for individual patients.
-- **One public dataset.** Trained and tested on ACDC only (a single hospital), with no external validation on other scanners or hospitals.
-- **Not a medical device.** This is a research and learning project, not for clinical use.
+- Every ablation row was trained with one seed, so differences of a few thousandths of Dice are within noise.
+- The model is 2D and segments each slice independently.
+- The validation set is small (20 patients) and also chose each run's checkpoint, so validation numbers are slightly optimistic.
+- HD95 is coarse along the slice axis (about 10 mm between slices).
+- The right ventricle at end-systole is the weakest structure, and RV EF errors can be large for individual patients.
+- Trained and tested on one public dataset from a single hospital, with no external validation.
+- This is a research and learning project, not a medical device.
 
 ## Roadmap (v2)
 
@@ -272,7 +199,7 @@ v1 reports a single answer per scan. v2 will add a measure of how much to trust 
 
 ## Data, citation and licence
 
-**Data.** This repository contains no ACDC scans, masks or trained weights. Download the data with `scripts/download_acdc.py` from the official [ACDC challenge](https://www.creatis.insa-lyon.fr/Challenge/acdc/) source. ACDC is distributed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (non-commercial use). The two notebooks show a few example ACDC slices and masks for illustration; those images are derived from ACDC and remain under CC BY-NC-SA 4.0. The figures in `figures/` and the files in `results/` contain only derived statistics.
+**Data.** This repository contains no ACDC scans, masks or trained weights. Download the data with `scripts/download_acdc.py` from the official [ACDC challenge](https://www.creatis.insa-lyon.fr/Challenge/acdc/) source. ACDC is distributed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (non-commercial use). The two notebooks and some of the figures in `figures/` show example ACDC slices and masks for illustration; those images are derived from ACDC and remain under CC BY-NC-SA 4.0. The files in `results/` contain only derived statistics.
 
 **Citation.** Any use of ACDC must cite:
 
