@@ -206,6 +206,118 @@ Caveats: the metrics here come from this project's own code, not the organisers'
 
 Test RV Dice (0.909) was higher than validation (0.888) and test LV Dice slightly lower (0.943 vs 0.950). These are different patients of different difficulty; the validation set has only 20 patients, including some very hard right ventricles. The two sets agree overall, and the higher test RV Dice should not be read as evidence of anything.
 
+## v2: does the model know when it might be wrong?
+
+v1 reports one answer per scan. v2 adds a measure of how far to trust it. Everything in this section up to the protocol was developed on the validation set (20 patients). Test-set results are added after one run under that protocol.
+
+### Three seeds
+
+The v1 model (`row4_dice`, seed 0) was trained twice more, with seeds 1 and 2 and otherwise identical settings. Validation, no post-processing:
+
+| Model | Best epoch | Dice RV | Dice Myo | Dice LV | HD95 RV (mm) | HD95 Myo | HD95 LV | LV EF error | RV EF error |
+|---|---|---|---|---|---|---|---|---|---|
+| Seed 0 (the v1 model) | 45 | 0.887 | 0.902 | 0.949 | 6.9 | 4.2 | 3.3 | 2.2 | 5.9 |
+| Seed 1 | 43 | 0.887 | 0.902 | 0.950 | 6.7 | 3.3 | 2.9 | 2.0 | 6.0 |
+| Seed 2 | 31 | 0.878 | 0.905 | 0.951 | 8.4 | 2.5 | 2.6 | 2.2 | 6.7 |
+
+- LV and myocardium Dice are within 0.003 across seeds. RV Dice moves by 0.009.
+- This is the first measurement of seed-to-seed noise in this project, and it is as large as the RV gain the v1 ablation credited to the Dice loss (row 3: 0.877, row 4: 0.887). Seed 2 with the Dice loss (0.878) sits beside row 3 without it.
+- The myocardium HD95 trade-off reported in v1 (3.1 to 4.2 mm) looks like a property of seed 0: the other two seeds give 3.3 and 2.5 mm.
+- The v1 numbers are unchanged. Two more seeds of row 3 will be trained so the Dice-loss comparison can be made three against three.
+
+### Where calibration is measured
+
+Calibration is measured only on pixels within 8 pixels (10 mm) of the experts' heart labels, on the 224 x 224 grid: 1,755,884 pixels from the 20 validation patients. Far background is easy, and the model is right and sure about it, so including it would hide overconfidence. The margin was fixed before any calibration result was seen.
+
+- **Confidence:** the largest of the four class probabilities at a pixel.
+- **ECE (expected calibration error):** pixels are sorted into 10 equal-width confidence bins; ECE is the average gap between confidence and accuracy over the bins, weighted by pixels.
+
+### Temperature scaling and the ensemble
+
+Temperature scaling divides the logits by one number T before softmax. T is the value from 0.50 to 5.00, in steps of 0.01, with the lowest cross-entropy on those pixels. It cannot change which class wins, so masks, Dice and EF are untouched. The ensemble averages the three models' probabilities, and its temperature is fitted the same way on the average.
+
+| Set-up | Temperature | Accuracy | Mean confidence | ECE | Cross-entropy |
+|---|---|---|---|---|---|
+| Single model | 1.00 | 93.6% | 98.2% | 4.6% | 0.2644 |
+| Single + temperature | 2.07 | 93.6% | 94.4% | 1.0% | 0.1818 |
+| Ensemble | 1.00 | 93.8% | 97.3% | 3.4% | 0.2066 |
+| Ensemble + temperature | 1.79 | 93.8% | 94.4% | 0.6% | 0.1632 |
+
+- All three single models are overconfident by a similar amount and fit similar temperatures: 2.07, 1.96 and 1.96 (ECE 4.6%, 4.4% and 4.5% before, 1.0% each after).
+- Temperature scaling removes most of the calibration error. The ensemble alone removes less, but it is the only one of the two that changes accuracy.
+- One number does not fix every bin. After scaling, the single model is still overconfident where it is unsure: where it says 76%, it is right 67% of the time.
+- The "after" numbers are optimistic, because T was fitted and measured on the same pixels.
+
+### Ensemble segmentation
+
+Scored with the same code as v1 (`scripts/evaluate.py`), on validation:
+
+| | Dice RV | Dice Myo | Dice LV | HD95 RV (mm) | HD95 Myo | HD95 LV | LV EF error | RV EF error |
+|---|---|---|---|---|---|---|---|---|
+| Single model (v1), raw | 0.887 | 0.902 | 0.949 | 6.9 | 4.2 | 3.3 | 2.2 | 5.9 |
+| Ensemble, raw | 0.889 | 0.908 | 0.951 | 6.6 | 3.1 | 2.5 | 2.2 | 5.5 |
+| Single model (v1), post-processed | 0.888 | 0.902 | 0.950 | 6.8 | 4.2 | 3.0 | 2.0 | 5.9 |
+| Ensemble, post-processed | 0.890 | 0.907 | 0.952 | 6.6 | 3.0 | 2.4 | 2.1 | 5.5 |
+
+### Uncertainty and flag for review
+
+- **Per pixel:** the entropy of the calibrated ensemble probabilities, scaled so 0 is certain and 1 is a four-way coin flip; and the disagreement between members (the entropy of the average minus the average of the members' entropies).
+- **Per scan:** the mean entropy over pixels within 10 mm of the predicted heart. The experts' labels are not used, because a new scan would not have any.
+
+One scan is one patient at ED or ES, and its quality is the mean Dice over the three structures. Scans are ranked by the score and the most uncertain are set aside for a human. Validation, 40 scans, post-processed, mean Dice of the scans kept:
+
+| Scans kept | 100% | 90% | 80% | 70% |
+|---|---|---|---|---|
+| Ranked by entropy | 0.916 | 0.920 | 0.923 | 0.924 |
+| Ranked by disagreement | 0.916 | 0.920 | 0.922 | 0.924 |
+| Best possible (ranked by true error) | 0.916 | 0.924 | 0.928 | 0.931 |
+
+The rank correlation between the score and the true error is 0.54 for both scores. Of the 4 worst scans, 3 are among the 8 most uncertain.
+
+### Out-of-distribution detection
+
+There is no second hospital's data here, so unusual scans are simulated by damaging real ones in four ways, each at two strengths fixed in advance: Gaussian noise (standard deviation 0.25 and 0.5 of the scan's own), in-plane blur (1 and 2 pixels), washed-out contrast (gamma 0.7 and 0.5) and brightness drifting across the image (by ±30% and ±60%). Four scan-level scores are compared: entropy, disagreement, doubt (1 minus the largest probability) and energy (minus the log-sum-exp of the raw scores, averaged over the members). AUROC is the share of clean-damaged pairs in which the damaged scan scores higher: 1.0 is always, 0.5 is a coin flip.
+
+Validation, 40 scans per row:
+
+| Damage | Mean Dice | Entropy | Disagreement | Doubt | Energy |
+|---|---|---|---|---|---|
+| None | 0.916 | | | | |
+| Noise 0.25 | 0.776 | 0.98 | 0.98 | 0.98 | 0.96 |
+| Noise 0.5 | 0.012 | 1.00 | 1.00 | 1.00 | 0.19 |
+| Blur 1 px | 0.897 | 0.68 | 0.66 | 0.69 | 0.61 |
+| Blur 2 px | 0.826 | 0.98 | 0.96 | 0.98 | 0.94 |
+| Contrast 0.7 | 0.913 | 0.54 | 0.54 | 0.54 | 0.56 |
+| Contrast 0.5 | 0.906 | 0.63 | 0.59 | 0.62 | 0.66 |
+| Brightness drift 30% | 0.916 | 0.52 | 0.51 | 0.51 | 0.51 |
+| Brightness drift 60% | 0.915 | 0.54 | 0.53 | 0.53 | 0.54 |
+
+- Damage that hurts the segmentation is detected: noise and strong blur reach an AUROC of 0.96 to 1.00 with entropy, disagreement or doubt.
+- Contrast and brightness changes barely move Dice (0.906 to 0.916) and are barely detected (0.51 to 0.66). Z-score normalisation and augmentation make the model robust to them, so there is little to detect.
+- Energy was no better than the simpler scores and failed on heavy noise (0.19).
+- Heavy noise destroys the segmentation (Dice 0.012). When no heart is found at all, the scan is given the top score for entropy, disagreement and doubt by rule, so the 1.00 in that row partly reflects the rule. The test run reports how many scans that applies to.
+- This is simulated damage, not scans from another scanner or hospital.
+
+### Protocol for the v2 test-set evaluation
+
+Fixed on 29 November 2026, before the test set was used for v2.
+
+The v1 evaluation of the test set (16 November) stands as reported. v2 evaluates the same 50 patients once more, to measure things v1 did not. Between the two, the final v1 model was run on test patients to draw the README figures (PR #24); no choice was made from them.
+
+Fixed in advance:
+
+- **Ensemble members:** `row4_dice`, `row4_dice_seed1`, `row4_dice_seed2`.
+- **Temperatures:** 2.07 for the single model and 1.79 for the ensemble, as fitted on validation. Nothing is fitted on the test set.
+- **Calibration region and bins:** pixels within 10 mm of the experts' heart labels; 10 bins.
+- **Post-processing:** largest connected component per structure, as in v1. Raw results are reported too.
+- **Flag for review:** scans ranked by mean entropy near the predicted heart; 100%, 90%, 80% and 70% kept.
+- **Out-of-distribution detection:** the four kinds of damage, two strengths and four scores above.
+- **Figures:** uncertainty maps are drawn for the test scan with the highest uncertainty score and the scan at the median, chosen by that rule and not by eye.
+
+The run is `scripts/run_v2_test.sh`, executed once. Its results are reported whatever they show, and no setting is changed afterwards because of them.
+
+Known limits: the temperatures were fitted on 20 patients, the same 20 that chose each run's checkpoint; the out-of-distribution scans are simulated; everything is ACDC.
+
 ## Results files
 
 | File | Contents |

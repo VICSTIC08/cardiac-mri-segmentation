@@ -5,8 +5,10 @@ Run after scripts/calibrate_ensemble.py, from the repo root (validation by defau
 
 Every scan is scored clean, then damaged in four ways at two strengths (see
 cardioseg.evaluation.ood). For each kind of damage the table shows the mean Dice (how much
-the damage hurts) and, for four uncertainty scores, the AUROC: how often the damaged scan
-scores higher than a clean one (1.0 = always, 0.5 = a coin flip).
+the damage hurts), the number of scans where no heart was found at all, and, for four
+uncertainty scores, the AUROC: how often the damaged scan scores higher than a clean one
+(1.0 = always, 0.5 = a coin flip). A scan with no heart found gets the top score for
+entropy, disagreement and doubt by rule, so read their AUROC together with that count.
 Writes checkpoints/ensemble/<split>_ood.json.
 """
 
@@ -74,6 +76,7 @@ def main() -> None:
                 maps = uncertainty_maps(ensemble, damaged, device, temperature)
                 labels = labels_on_original_grid(maps, scan)
                 record = scan_scores(maps)
+                record["no_heart"] = not maps["labels"].any()
                 record["dice"] = float(
                     np.mean([dice(labels == c, scan.mask == c) for c in (1, 2, 3)])
                 )
@@ -82,10 +85,18 @@ def main() -> None:
 
     result = {"scans": len(records["clean"]), "conditions": {}}
     print(f"\n{len(records['clean'])} scans per row")
-    print(f"{'':16}{'mean Dice':>10}" + "".join(f"{s:>14}" for s in SCORES))
+    print(
+        f"{'':16}{'mean Dice':>10}{'no heart':>10}"
+        + "".join(f"{s:>14}" for s in SCORES)
+    )
     for name in conditions:
-        row = {"mean_dice": float(np.mean([r["dice"] for r in records[name]]))}
-        line = f"{name:16}{row['mean_dice']:>10.3f}"
+        row = {
+            "mean_dice": float(np.mean([r["dice"] for r in records[name]])),
+            "scans_with_no_heart_found": sum(r["no_heart"] for r in records[name]),
+        }
+        line = (
+            f"{name:16}{row['mean_dice']:>10.3f}{row['scans_with_no_heart_found']:>10d}"
+        )
         if name != "clean":
             for score in SCORES:
                 row[f"auroc_{score}"] = auroc(
