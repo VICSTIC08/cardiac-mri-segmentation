@@ -47,3 +47,23 @@ def collect_heart_pixels(
         all_logits.append(logits.permute(0, 2, 3, 1)[keep])  # (n, 4)
         all_labels.append(masks[keep])  # (n,)
     return torch.cat(all_logits), torch.cat(all_labels)
+
+
+# Temperature scaling: divide every score by one number T before softmax.
+# T > 1 makes the model less sure, T < 1 more sure. The winning class never changes.
+TEMPERATURES = [t / 100 for t in range(50, 501)]  # 0.50, 0.51, ..., 5.00
+
+
+def loss_at_temperature(
+    logits: torch.Tensor, labels: torch.Tensor, temperature: float = 1.0
+) -> float:
+    """Average cross-entropy, -ln(p of the true class), after dividing the scores by `temperature`.
+
+    Lower is better: the model is being more honest about how sure it should be.
+    """
+    return F.cross_entropy(logits / temperature, labels).item()
+
+
+def fit_temperature(logits: torch.Tensor, labels: torch.Tensor) -> float:
+    """Try every temperature from 0.50 to 5.00 and return the one with the lowest cross-entropy."""
+    return min(TEMPERATURES, key=lambda t: loss_at_temperature(logits, labels, t))
