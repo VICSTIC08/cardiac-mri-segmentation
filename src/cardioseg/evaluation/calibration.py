@@ -67,3 +67,56 @@ def loss_at_temperature(
 def fit_temperature(logits: torch.Tensor, labels: torch.Tensor) -> float:
     """Try every temperature from 0.50 to 5.00 and return the one with the lowest cross-entropy."""
     return min(TEMPERATURES, key=lambda t: loss_at_temperature(logits, labels, t))
+
+
+BINS = 10  # confidence bins: 0-10%, 10-20%, ..., 90-100%
+
+
+def reliability_bins(
+    logits: torch.Tensor,
+    labels: torch.Tensor,
+    temperature: float = 1.0,
+    bins: int = BINS,
+) -> list[dict]:
+    """Sort pixels into bins by how sure the model is, then check each bin against reality.
+
+    For each bin: `count` pixels, their average `confidence` (what the model said) and
+    their `accuracy` (how often it was right). An honest model has confidence = accuracy.
+    """
+    probs = torch.softmax(logits / temperature, dim=1)
+    confidence, guess = probs.max(
+        dim=1
+    )  # the biggest probability and which class it is
+    correct = (guess == labels).float()
+    index = (confidence * bins).long().clamp(max=bins - 1)  # 0.93 -> bin 9
+    rows = []
+    for b in range(bins):
+        inside = index == b
+        count = int(inside.sum())
+        rows.append(
+            {
+                "count": count,
+                "confidence": confidence[inside].mean().item() if count else None,
+                "accuracy": correct[inside].mean().item() if count else None,
+            }
+        )
+    return rows
+
+
+def expected_calibration_error(
+    logits: torch.Tensor,
+    labels: torch.Tensor,
+    temperature: float = 1.0,
+    bins: int = BINS,
+) -> float:
+    """ECE: the average gap between confidence and accuracy, weighted by pixels per bin.
+
+    0 means perfectly honest. 0.05 means the model's confidence is off by 5 points on average.
+    """
+    rows = reliability_bins(logits, labels, temperature, bins)
+    total = sum(row["count"] for row in rows)
+    return sum(
+        row["count"] / total * abs(row["accuracy"] - row["confidence"])
+        for row in rows
+        if row["count"]
+    )

@@ -1,5 +1,7 @@
 """Tests for calibration: collecting the pixels it is measured on, and temperature scaling."""
 
+import math
+
 import pytest
 import torch
 import torch.nn.functional as F
@@ -8,9 +10,11 @@ from torch.utils.data import DataLoader, TensorDataset
 
 from cardioseg.evaluation.calibration import (
     collect_heart_pixels,
+    expected_calibration_error,
     fit_temperature,
     loss_at_temperature,
     near_heart,
+    reliability_bins,
 )
 
 
@@ -82,3 +86,39 @@ def test_fit_finds_the_temperature_of_an_overconfident_model():
     logits, labels = honest_pixels()
     too_sure = logits * 2  # doubling every score makes the model overconfident
     assert fit_temperature(too_sure, labels) == pytest.approx(2.0, abs=0.1)
+
+
+def pixels_at_confidence(
+    confidence: float, right: int, wrong: int
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Fake pixels that are all exactly `confidence` sure of class 0; `right` of them really are 0."""
+    score = math.log(3 * confidence / (1 - confidence))  # softmax of [score, 0, 0, 0]
+    logits = torch.tensor([[score, 0.0, 0.0, 0.0]]).repeat(right + wrong, 1)
+    labels = torch.tensor([0] * right + [1] * wrong)
+    return logits, labels
+
+
+def test_ece_known_answer():
+    # 10 pixels, all 80% sure, but only 6 are right: the gap is 0.8 - 0.6 = 0.2.
+    logits, labels = pixels_at_confidence(0.8, right=6, wrong=4)
+    assert expected_calibration_error(logits, labels) == pytest.approx(0.2, abs=1e-4)
+
+
+def test_ece_is_zero_when_confidence_matches_accuracy():
+    logits, labels = pixels_at_confidence(0.8, right=8, wrong=2)
+    assert expected_calibration_error(logits, labels) == pytest.approx(0.0, abs=1e-4)
+
+
+def test_bins_hold_every_pixel_exactly_once():
+    logits, labels = honest_pixels()
+    rows = reliability_bins(logits, labels)
+    assert sum(row["count"] for row in rows) == len(labels)
+    assert rows[0]["count"] == 0  # with 4 classes the winner always has at least 25%
+
+
+def test_the_right_temperature_lowers_ece():
+    logits, labels = honest_pixels()
+    too_sure = logits * 2
+    before = expected_calibration_error(too_sure, labels)
+    after = expected_calibration_error(too_sure, labels, temperature=2.0)
+    assert after < before / 2
