@@ -1,10 +1,17 @@
-"""Tests for collecting the pixels that calibration is measured on."""
+"""Tests for calibration: collecting the pixels it is measured on, and temperature scaling."""
 
+import pytest
 import torch
+import torch.nn.functional as F
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
-from cardioseg.evaluation.calibration import collect_heart_pixels, near_heart
+from cardioseg.evaluation.calibration import (
+    collect_heart_pixels,
+    fit_temperature,
+    loss_at_temperature,
+    near_heart,
+)
 
 
 class EchoModel(nn.Module):
@@ -50,3 +57,28 @@ def test_scores_and_labels_come_from_the_same_pixels():
     )
     # EchoModel's class-1 score is the pixel's brightness, and brightness = label here.
     assert torch.equal(logits[:, 1], labels.float())
+
+
+def honest_pixels(count: int = 20000) -> tuple[torch.Tensor, torch.Tensor]:
+    """Fake pixels from a perfectly honest model: each label is drawn from its own probabilities."""
+    torch.manual_seed(0)
+    logits = 2 * torch.randn(count, 4)
+    labels = torch.multinomial(torch.softmax(logits, dim=1), 1).squeeze(1)
+    return logits, labels
+
+
+def test_temperature_one_changes_nothing():
+    logits, labels = honest_pixels()
+    plain = F.cross_entropy(logits, labels).item()
+    assert loss_at_temperature(logits, labels, 1.0) == pytest.approx(plain)
+
+
+def test_an_honest_model_needs_no_temperature():
+    logits, labels = honest_pixels()
+    assert fit_temperature(logits, labels) == pytest.approx(1.0, abs=0.05)
+
+
+def test_fit_finds_the_temperature_of_an_overconfident_model():
+    logits, labels = honest_pixels()
+    too_sure = logits * 2  # doubling every score makes the model overconfident
+    assert fit_temperature(too_sure, labels) == pytest.approx(2.0, abs=0.1)
