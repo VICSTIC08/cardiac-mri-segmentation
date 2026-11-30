@@ -18,6 +18,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
+import torch
 
 from cardioseg.data.acdc import load_patient
 from cardioseg.data.splits import load_splits
@@ -81,6 +82,10 @@ def main() -> None:
                     np.mean([dice(labels == c, scan.mask == c) for c in (1, 2, 3)])
                 )
                 records[name].append(record)
+                if device.type == "mps":
+                    # Hand unused GPU memory back after every scan. Without this the
+                    # Mac's GPU cache keeps growing and an 8 GB machine runs out.
+                    torch.mps.empty_cache()
         print(f"[{i:2d}/{len(patient_ids)}] {patient_id}")
 
     result = {"scans": len(records["clean"]), "conditions": {}}
