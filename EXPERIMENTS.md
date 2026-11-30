@@ -417,3 +417,45 @@ The pattern matches validation. Mild noise and strong blur lower Dice and are de
 | `results/v2_val_ood.json`, `results/v2_test_ood.json` | v2: out-of-distribution detection |
 
 Columns: patient, diagnosis group, Dice and HD95 (mm) per structure and phase, LV and RV EDV/ESV (mL) and EF (%), and myocardial mass (g), each as `_pred` (model) and `_true` (experts' masks). They contain derived numbers only, no images.
+
+## Reproduce
+
+After `uv sync` and `uv run python scripts/download_acdc.py`:
+
+Train the four ablation rows and the extra run (50 epochs each; about 1.3 to 3.5 hours per run on an Apple Silicon laptop):
+
+```bash
+uv run python scripts/train.py --name row1_plain --no-dice
+uv run python scripts/train.py --name row2_residual --residual --no-dice
+uv run python scripts/train.py --name row3_attention --residual --attention --no-dice
+uv run python scripts/train.py --name row4_dice --residual --attention
+uv run python scripts/train.py --name extra_plain_dice
+```
+
+Score on validation and build the ablation table:
+
+```bash
+uv run python scripts/evaluate.py --name row1_plain     # repeat for each run
+uv run python scripts/evaluate.py --name row4_dice --postprocess
+uv run python scripts/ablation_table.py
+```
+
+Score the final model on the test set (once), then draw the figures:
+
+```bash
+uv run python scripts/evaluate.py --name row4_dice --split test --data-dir data/acdc/testing --postprocess
+uv run python scripts/make_figures.py --metrics checkpoints/row4_dice/test_metrics_postprocessed.csv
+```
+
+Each run writes `best.pt`, `history.csv` and `config.json` to `checkpoints/<name>/` (git-ignored). The CSVs behind the reported numbers are in [results/](results/). Seeds are fixed, but GPU runs are not bit-for-bit deterministic, so a re-run can differ slightly.
+
+v2: train two more seeds, fit the temperatures on validation, then run the test evaluation and draw the figures:
+
+```bash
+uv run python scripts/train.py --name row4_dice_seed1 --residual --attention --seed 1
+uv run python scripts/train.py --name row4_dice_seed2 --residual --attention --seed 2
+uv run python scripts/calibrate_ensemble.py --names row4_dice row4_dice_seed1 row4_dice_seed2
+sh scripts/run_v2_test.sh
+uv run python scripts/make_v2_figures.py
+uv run python scripts/make_uncertainty_figure.py
+```
