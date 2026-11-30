@@ -15,11 +15,11 @@ On 50 held-out test patients. Every choice was made on validation first, and the
 
 ![LV ejection fraction: model vs experts on the 50 test patients](figures/ef_agreement.png)
 
-*Each dot is one test patient. The model reads 1.5 points high on average.*
+Note: Each dot is one test patient. The model reads 1.5 points high on average.
 
 <p align="center"><img src="figures/test_gallery.png" width="42%" alt="The model's outlines next to the experts' on one test patient from each diagnosis group"></p>
 
-*One test patient from each diagnosis group, picked by median Dice, not by hand.*
+Note: One test patient from each diagnosis group, picked by median Dice, not by hand.
 
 ## How it works
 
@@ -71,7 +71,7 @@ v2 trains two more copies of the model with different seeds and averages all thr
 
 ![Where the ensemble is wrong and where it is unsure, on two test scans](figures/v2_uncertainty_maps.png)
 
-*The unsure areas line up with the wrong ones, and the model never saw the experts' outlines.*
+Note: The unsure areas line up with the wrong ones, and the model never saw the experts' outlines.
 
 - Setting aside the 20% of scans the model is least sure about raises the mean Dice of the rest from 0.922 to 0.929. 6 of the 10 worst scans are in that 20%.
 - Scans damaged with noise or strong blur are caught (AUROC 0.93 to 0.97). Contrast and brightness changes are not, but they barely hurt the model either.
