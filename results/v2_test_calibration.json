@@ -1,0 +1,247 @@
+{
+  "members": [
+    "row4_dice",
+    "row4_dice_seed1",
+    "row4_dice_seed2"
+  ],
+  "split": "test",
+  "pixels": 5282364,
+  "results": {
+    "Single model": {
+      "temperature": 1.0,
+      "accuracy": 0.9385256171226501,
+      "confidence": 0.9822628498077393,
+      "ece": 0.043737336019490015,
+      "loss": 0.25251269340515137,
+      "bins": [
+        {
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "count": 197,
+          "confidence": 0.3776269853115082,
+          "accuracy": 0.3299492299556732
+        },
+        {
+          "count": 1577,
+          "confidence": 0.4705393612384796,
+          "accuracy": 0.41534557938575745
+        },
+        {
+          "count": 47357,
+          "confidence": 0.5502716302871704,
+          "accuracy": 0.5069155693054199
+        },
+        {
+          "count": 52176,
+          "confidence": 0.6510467529296875,
+          "accuracy": 0.5370284914970398
+        },
+        {
+          "count": 65511,
+          "confidence": 0.7526801228523254,
+          "accuracy": 0.5700263977050781
+        },
+        {
+          "count": 109275,
+          "confidence": 0.8561991453170776,
+          "accuracy": 0.6244886517524719
+        },
+        {
+          "count": 5006271,
+          "confidence": 0.9957423210144043,
+          "accuracy": 0.9586584568023682
+        }
+      ]
+    },
+    "Single + temperature": {
+      "temperature": 2.07,
+      "accuracy": 0.9385256171226501,
+      "confidence": 0.9437592029571533,
+      "ece": 0.009520509341544072,
+      "loss": 0.1763976514339447,
+      "bins": [
+        {
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "count": 5,
+          "confidence": 0.2866974472999573,
+          "accuracy": 0.20000000298023224
+        },
+        {
+          "count": 1050,
+          "confidence": 0.37281230092048645,
+          "accuracy": 0.36571428179740906
+        },
+        {
+          "count": 17429,
+          "confidence": 0.4798150956630707,
+          "accuracy": 0.4787997007369995
+        },
+        {
+          "count": 101680,
+          "confidence": 0.5505586862564087,
+          "accuracy": 0.5325728058815002
+        },
+        {
+          "count": 120587,
+          "confidence": 0.6522887945175171,
+          "accuracy": 0.5993183255195618
+        },
+        {
+          "count": 195027,
+          "confidence": 0.755640983581543,
+          "accuracy": 0.6819465756416321
+        },
+        {
+          "count": 427393,
+          "confidence": 0.8574631810188293,
+          "accuracy": 0.8191992044448853
+        },
+        {
+          "count": 4419193,
+          "confidence": 0.9793736934661865,
+          "accuracy": 0.9819358587265015
+        }
+      ]
+    },
+    "Ensemble": {
+      "temperature": 1.0,
+      "accuracy": 0.9417287707328796,
+      "confidence": 0.9719188213348389,
+      "ece": 0.03019006532346125,
+      "loss": 0.18732301890850067,
+      "bins": [
+        {
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "count": 2,
+          "confidence": 0.27710390090942383,
+          "accuracy": 0.0
+        },
+        {
+          "count": 867,
+          "confidence": 0.37267372012138367,
+          "accuracy": 0.3517877757549286
+        },
+        {
+          "count": 3882,
+          "confidence": 0.4655546545982361,
+          "accuracy": 0.4183410704135895
+        },
+        {
+          "count": 81550,
+          "confidence": 0.5509600639343262,
+          "accuracy": 0.5187001824378967
+        },
+        {
+          "count": 126777,
+          "confidence": 0.6537684202194214,
+          "accuracy": 0.5764216184616089
+        },
+        {
+          "count": 99158,
+          "confidence": 0.7501041293144226,
+          "accuracy": 0.6316182017326355
+        },
+        {
+          "count": 129967,
+          "confidence": 0.854329526424408,
+          "accuracy": 0.6915909647941589
+        },
+        {
+          "count": 4840161,
+          "confidence": 0.9955600500106812,
+          "accuracy": 0.972020149230957
+        }
+      ]
+    },
+    "Ensemble + temperature": {
+      "temperature": 1.79,
+      "accuracy": 0.9417287707328796,
+      "confidence": 0.9427673816680908,
+      "ece": 0.005826996605081145,
+      "loss": 0.1535368412733078,
+      "bins": [
+        {
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "count": 8,
+          "confidence": 0.2806302011013031,
+          "accuracy": 0.375
+        },
+        {
+          "count": 2244,
+          "confidence": 0.37003883719444275,
+          "accuracy": 0.38235294818878174
+        },
+        {
+          "count": 20600,
+          "confidence": 0.4772864878177643,
+          "accuracy": 0.4770873785018921
+        },
+        {
+          "count": 182537,
+          "confidence": 0.556333065032959,
+          "accuracy": 0.5603685975074768
+        },
+        {
+          "count": 146953,
+          "confidence": 0.6480964422225952,
+          "accuracy": 0.638340175151825
+        },
+        {
+          "count": 160158,
+          "confidence": 0.7528260350227356,
+          "accuracy": 0.7181470990180969
+        },
+        {
+          "count": 316106,
+          "confidence": 0.8581882119178772,
+          "accuracy": 0.822942316532135
+        },
+        {
+          "count": 4453758,
+          "confidence": 0.9836041927337646,
+          "accuracy": 0.9862720370292664
+        }
+      ]
+    }
+  }
+}

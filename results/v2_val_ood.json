@@ -1,0 +1,73 @@
+{
+  "scans": 40,
+  "conditions": {
+    "clean": {
+      "mean_dice": 0.9158436467470313,
+      "scans_with_no_heart_found": 0
+    },
+    "noise 0.25": {
+      "mean_dice": 0.7764262012596053,
+      "scans_with_no_heart_found": 0,
+      "auroc_entropy": 0.976875,
+      "auroc_disagreement": 0.981875,
+      "auroc_doubt": 0.9775,
+      "auroc_energy": 0.964375
+    },
+    "noise 0.5": {
+      "mean_dice": 0.011525726396995953,
+      "scans_with_no_heart_found": 32,
+      "auroc_entropy": 1.0,
+      "auroc_disagreement": 1.0,
+      "auroc_doubt": 1.0,
+      "auroc_energy": 0.18625
+    },
+    "blur 1.0": {
+      "mean_dice": 0.8970732498058046,
+      "scans_with_no_heart_found": 0,
+      "auroc_entropy": 0.68375,
+      "auroc_disagreement": 0.660625,
+      "auroc_doubt": 0.694375,
+      "auroc_energy": 0.60625
+    },
+    "blur 2.0": {
+      "mean_dice": 0.8259568859408505,
+      "scans_with_no_heart_found": 0,
+      "auroc_entropy": 0.975625,
+      "auroc_disagreement": 0.96375,
+      "auroc_doubt": 0.975625,
+      "auroc_energy": 0.939375
+    },
+    "contrast 0.7": {
+      "mean_dice": 0.9127278596204874,
+      "scans_with_no_heart_found": 0,
+      "auroc_entropy": 0.5425,
+      "auroc_disagreement": 0.540625,
+      "auroc_doubt": 0.540625,
+      "auroc_energy": 0.565
+    },
+    "contrast 0.5": {
+      "mean_dice": 0.9059047495615298,
+      "scans_with_no_heart_found": 0,
+      "auroc_entropy": 0.628125,
+      "auroc_disagreement": 0.59375,
+      "auroc_doubt": 0.61625,
+      "auroc_energy": 0.659375
+    },
+    "bias 0.3": {
+      "mean_dice": 0.9155988459472401,
+      "scans_with_no_heart_found": 0,
+      "auroc_entropy": 0.515,
+      "auroc_disagreement": 0.51,
+      "auroc_doubt": 0.5125,
+      "auroc_energy": 0.513125
+    },
+    "bias 0.6": {
+      "mean_dice": 0.9146296382051405,
+      "scans_with_no_heart_found": 0,
+      "auroc_entropy": 0.535,
+      "auroc_disagreement": 0.52625,
+      "auroc_doubt": 0.530625,
+      "auroc_energy": 0.536875
+    }
+  }
+}

@@ -8,7 +8,7 @@ The full record behind the numbers in the [README](README.md): how the data was 
 |---|---|---|
 | Train | 80 (ACDC 001-100 minus validation) | fitting the weights |
 | Validation | 20 (4 per diagnosis group) | choosing each run's checkpoint, comparing runs, choosing the final model |
-| Test | 50 (ACDC 101-150, 10 per group) | one final evaluation |
+| Test | 50 (ACDC 101-150, 10 per group) | one final evaluation in v1, and one more in v2 under [its own protocol](#protocol-for-the-v2-test-set-evaluation) |
 
 - Validation patients (seed 42, [splits/acdc.json](splits/acdc.json)): 001, 004, 008, 009, 023, 024, 025, 028, 041, 042, 054, 059, 063, 067, 068, 077, 081, 087, 098, 100.
 - Diagnosis groups: DCM (dilated cardiomyopathy), HCM (hypertrophic cardiomyopathy), MINF (previous myocardial infarction), RV (abnormal right ventricle), NOR (normal).
@@ -280,22 +280,22 @@ There is no second hospital's data here, so unusual scans are simulated by damag
 
 Validation, 40 scans per row:
 
-| Damage | Mean Dice | Entropy | Disagreement | Doubt | Energy |
-|---|---|---|---|---|---|
-| None | 0.916 | | | | |
-| Noise 0.25 | 0.776 | 0.98 | 0.98 | 0.98 | 0.96 |
-| Noise 0.5 | 0.012 | 1.00 | 1.00 | 1.00 | 0.19 |
-| Blur 1 px | 0.897 | 0.68 | 0.66 | 0.69 | 0.61 |
-| Blur 2 px | 0.826 | 0.98 | 0.96 | 0.98 | 0.94 |
-| Contrast 0.7 | 0.913 | 0.54 | 0.54 | 0.54 | 0.56 |
-| Contrast 0.5 | 0.906 | 0.63 | 0.59 | 0.62 | 0.66 |
-| Brightness drift 30% | 0.916 | 0.52 | 0.51 | 0.51 | 0.51 |
-| Brightness drift 60% | 0.915 | 0.54 | 0.53 | 0.53 | 0.54 |
+| Damage | Mean Dice | No heart found | Entropy | Disagreement | Doubt | Energy |
+|---|---|---|---|---|---|---|
+| None | 0.916 | 0 | | | | |
+| Noise 0.25 | 0.776 | 0 | 0.98 | 0.98 | 0.98 | 0.96 |
+| Noise 0.5 | 0.012 | 32 | 1.00 | 1.00 | 1.00 | 0.19 |
+| Blur 1 px | 0.897 | 0 | 0.68 | 0.66 | 0.69 | 0.61 |
+| Blur 2 px | 0.826 | 0 | 0.98 | 0.96 | 0.98 | 0.94 |
+| Contrast 0.7 | 0.913 | 0 | 0.54 | 0.54 | 0.54 | 0.56 |
+| Contrast 0.5 | 0.906 | 0 | 0.63 | 0.59 | 0.62 | 0.66 |
+| Brightness drift 30% | 0.916 | 0 | 0.52 | 0.51 | 0.51 | 0.51 |
+| Brightness drift 60% | 0.915 | 0 | 0.54 | 0.53 | 0.53 | 0.54 |
 
 - Damage that hurts the segmentation is detected: noise and strong blur reach an AUROC of 0.96 to 1.00 with entropy, disagreement or doubt.
 - Contrast and brightness changes barely move Dice (0.906 to 0.916) and are barely detected (0.51 to 0.66). Z-score normalisation and augmentation make the model robust to them, so there is little to detect.
 - Energy was no better than the simpler scores and failed on heavy noise (0.19).
-- Heavy noise destroys the segmentation (Dice 0.012). When no heart is found at all, the scan is given the top score for entropy, disagreement and doubt by rule, so the 1.00 in that row partly reflects the rule. The test run reports how many scans that applies to.
+- Heavy noise destroys the segmentation (Dice 0.012). When no heart is found at all, the scan is given the top score for entropy, disagreement and doubt by rule, so the 1.00 in that row mostly reflects the rule: it applies to 32 of the 40 scans. (The count was added to the table after the protocol below was fixed; the other numbers did not change.)
 - This is simulated damage, not scans from another scanner or hospital.
 
 ### Protocol for the v2 test-set evaluation
@@ -318,6 +318,88 @@ The run is `scripts/run_v2_test.sh`, executed once. Its results are reported wha
 
 Known limits: the temperatures were fitted on 20 patients, the same 20 that chose each run's checkpoint; the out-of-distribution scans are simulated; everything is ACDC.
 
+### Test results (v2)
+
+One run of `scripts/run_v2_test.sh` on 29 November 2026, on ACDC patients 101-150. Its fifth step (out-of-distribution detection) ran out of memory on an 8 GB laptop at patient 27 of 50 without printing any result. That step was restarted with `scripts/run_v2_test_ood.sh`: same settings, and the only code change releases GPU memory after every scan (PR #34).
+
+#### Calibration
+
+5,282,364 pixels within 10 mm of the experts' heart labels. Temperatures are the validation ones.
+
+| Set-up | Temperature | Accuracy | Mean confidence | ECE | Cross-entropy |
+|---|---|---|---|---|---|
+| Single model (v1) | 1.00 | 93.9% | 98.2% | 4.4% | 0.2525 |
+| Single + temperature | 2.07 | 93.9% | 94.4% | 1.0% | 0.1764 |
+| Ensemble | 1.00 | 94.2% | 97.2% | 3.0% | 0.1873 |
+| Ensemble + temperature | 1.79 | 94.2% | 94.3% | 0.6% | 0.1535 |
+
+The temperatures fitted on validation carried over to the test set: ECE is 1.0% and 0.6%, the same as on validation. Where the single model says 86%, it is right 62% of the time; the calibrated ensemble is right 82% of the time there.
+
+![Reliability diagram on the test set: the v1 model and the calibrated ensemble](figures/v2_calibration.png)
+
+#### Segmentation and clinical measurements
+
+Ensemble of three, scored by the v1 code. The v1 rows are the v1 test results, repeated for comparison.
+
+| | Dice RV | Dice Myo | Dice LV | HD95 RV (mm) | HD95 Myo | HD95 LV |
+|---|---|---|---|---|---|---|
+| Single model (v1), post-processed | 0.909 | 0.903 | 0.943 | 5.8 | 3.1 | 3.5 |
+| Ensemble, post-processed | 0.914 | 0.905 | 0.947 | 5.0 | 3.2 | 3.1 |
+| Single model (v1), raw | 0.909 | 0.902 | 0.945 | 5.7 | 3.1 | 3.3 |
+| Ensemble, raw | 0.914 | 0.906 | 0.949 | 4.9 | 3.2 | 2.8 |
+
+Ensemble by phase (post-processed), ED / ES: Dice LV 0.967 / 0.928, RV 0.941 / 0.887, myocardium 0.897 / 0.914. HD95 median: RV 2.6, myocardium 1.7, LV 1.7 mm.
+
+Ensemble, post-processed, vs the experts' masks (v1 in brackets):
+
+| Measurement | Bias | Mean absolute error | Correlation r | 95% limits of agreement |
+|---|---|---|---|---|
+| LV ejection fraction | +1.0 points (+1.5) | 2.3 points (2.5) | 0.989 (0.988) | -5.4 to +7.4 points |
+| RV ejection fraction | +1.4 points (+1.3) | 5.5 points (5.2) | 0.825 (0.842) | -15.1 to +18.0 points |
+| LV end-diastolic volume | -2.2 mL (-3.3) | 4.5 mL (4.7) | 0.997 (0.997) | -12.8 to +8.5 mL |
+| Myocardial mass | +2.4 g (+6.7) | 7.0 g (8.4) | 0.986 (0.989) | -14.4 to +19.2 g |
+
+- The ensemble is a small step up on Dice for every structure and on most clinical measurements. RV ejection fraction is the exception: its error and correlation are slightly worse than v1's.
+- Clinical cut-off: 49 of 50 patients are on the correct side of 40% LV EF, as in v1, but the exception changed. It is now patient122 (DCM), 40.7% vs 29.9%, which is also the largest LV EF error (10.8 points; v1's largest was 9.0). patient115, the v1 exception, is now on the correct side.
+- patient120's RV is still the largest RV EF error: 82.4% vs 46.5% (ES RV Dice 0.404).
+- The post-processing failure seen in v1 repeated: for patient142 the filter again deleted a real piece of the end-systolic LV (Dice 0.909 raw, 0.677 post-processed).
+
+#### Flag for review
+
+100 scans (50 patients at ED and ES), post-processed, mean Dice of the scans kept:
+
+| Scans kept | 100% | 90% | 80% | 70% |
+|---|---|---|---|---|
+| Ranked by entropy | 0.922 | 0.925 | 0.929 | 0.931 |
+| Ranked by disagreement | 0.922 | 0.925 | 0.928 | 0.933 |
+| Best possible (ranked by true error) | 0.922 | 0.930 | 0.934 | 0.937 |
+
+The rank correlation between the score and the true error is 0.70 for both scores. Of the 10 worst scans, 6 are among the 20 most uncertain; the 4 missed are the end-systolic scans of patients 102, 123, 126 and 144.
+
+![Mean Dice of the scans kept as the most uncertain are set aside](figures/v2_flag_for_review.png)
+
+![Where the ensemble is wrong and where it is unsure, on two test scans](figures/v2_uncertainty_maps.png)
+
+*The test scan with the highest uncertainty score (top) and the one at the median (bottom), chosen by that rule. Derived from ACDC (CC BY-NC-SA 4.0).*
+
+#### Out-of-distribution detection
+
+100 scans per row.
+
+| Damage | Mean Dice | No heart found | Entropy | Disagreement | Doubt | Energy |
+|---|---|---|---|---|---|---|
+| None | 0.923 | 0 | | | | |
+| Noise 0.25 | 0.799 | 0 | 0.95 | 0.93 | 0.94 | 0.94 |
+| Noise 0.5 | 0.010 | 85 | 1.00 | 1.00 | 1.00 | 0.14 |
+| Blur 1 px | 0.905 | 0 | 0.68 | 0.64 | 0.68 | 0.64 |
+| Blur 2 px | 0.837 | 0 | 0.97 | 0.93 | 0.97 | 0.94 |
+| Contrast 0.7 | 0.922 | 0 | 0.56 | 0.54 | 0.56 | 0.58 |
+| Contrast 0.5 | 0.916 | 0 | 0.63 | 0.60 | 0.62 | 0.67 |
+| Brightness drift 30% | 0.923 | 0 | 0.51 | 0.50 | 0.50 | 0.51 |
+| Brightness drift 60% | 0.922 | 0 | 0.52 | 0.50 | 0.51 | 0.53 |
+
+The pattern matches validation. Mild noise and strong blur lower Dice and are detected (AUROC 0.93 to 0.97). Contrast and brightness changes leave Dice within 0.007 of clean and are barely detected. With heavy noise no heart is found in 85 of 100 scans, so the 1.00 in that row mostly reflects the rule that such scans get the top score. Energy again failed on heavy noise (0.14).
+
 ## Results files
 
 | File | Contents |
@@ -327,5 +409,11 @@ Known limits: the temperatures were fitted on 20 patients, the same 20 that chos
 | [results/test_metrics_row4_postprocessed.csv](results/test_metrics_row4_postprocessed.csv) | per-patient test metrics, final model |
 | [results/test_metrics_row4.csv](results/test_metrics_row4.csv) | per-patient test metrics, final model without post-processing |
 | [results/val_metrics_row4_postprocessed.csv](results/val_metrics_row4_postprocessed.csv) | per-patient validation metrics, final model |
+| [results/v2_test_metrics_ensemble_postprocessed.csv](results/v2_test_metrics_ensemble_postprocessed.csv) | v2: per-patient test metrics and uncertainty scores, ensemble |
+| [results/v2_test_metrics_ensemble.csv](results/v2_test_metrics_ensemble.csv) | v2: the same without post-processing |
+| [results/v2_val_metrics_ensemble_postprocessed.csv](results/v2_val_metrics_ensemble_postprocessed.csv) | v2: per-patient validation metrics, ensemble |
+| `results/v2_val_calibration.json`, `results/v2_test_calibration.json` | v2: calibration of the four set-ups, with the reliability bins |
+| `results/v2_val_flag.json`, `results/v2_test_flag.json` | v2: flag-for-review numbers |
+| `results/v2_val_ood.json`, `results/v2_test_ood.json` | v2: out-of-distribution detection |
 
 Columns: patient, diagnosis group, Dice and HD95 (mm) per structure and phase, LV and RV EDV/ESV (mL) and EF (%), and myocardial mass (g), each as `_pred` (model) and `_true` (experts' masks). They contain derived numbers only, no images.

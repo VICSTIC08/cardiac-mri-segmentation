@@ -1,0 +1,73 @@
+{
+  "scans": 100,
+  "conditions": {
+    "clean": {
+      "mean_dice": 0.9231637511811275,
+      "scans_with_no_heart_found": 0
+    },
+    "noise 0.25": {
+      "mean_dice": 0.7986131142230022,
+      "scans_with_no_heart_found": 0,
+      "auroc_entropy": 0.9509,
+      "auroc_disagreement": 0.9295,
+      "auroc_doubt": 0.9441,
+      "auroc_energy": 0.9371
+    },
+    "noise 0.5": {
+      "mean_dice": 0.010064894354506854,
+      "scans_with_no_heart_found": 85,
+      "auroc_entropy": 1.0,
+      "auroc_disagreement": 1.0,
+      "auroc_doubt": 1.0,
+      "auroc_energy": 0.1371
+    },
+    "blur 1.0": {
+      "mean_dice": 0.9045849068355372,
+      "scans_with_no_heart_found": 0,
+      "auroc_entropy": 0.6793,
+      "auroc_disagreement": 0.6441,
+      "auroc_doubt": 0.678,
+      "auroc_energy": 0.6426
+    },
+    "blur 2.0": {
+      "mean_dice": 0.8368863360795227,
+      "scans_with_no_heart_found": 0,
+      "auroc_entropy": 0.9677,
+      "auroc_disagreement": 0.9333,
+      "auroc_doubt": 0.9662,
+      "auroc_energy": 0.9406
+    },
+    "contrast 0.7": {
+      "mean_dice": 0.9215096532698361,
+      "scans_with_no_heart_found": 0,
+      "auroc_entropy": 0.5601,
+      "auroc_disagreement": 0.5437,
+      "auroc_doubt": 0.5558,
+      "auroc_energy": 0.5829
+    },
+    "contrast 0.5": {
+      "mean_dice": 0.9157715887274265,
+      "scans_with_no_heart_found": 0,
+      "auroc_entropy": 0.6322,
+      "auroc_disagreement": 0.6,
+      "auroc_doubt": 0.62,
+      "auroc_energy": 0.6675
+    },
+    "bias 0.3": {
+      "mean_dice": 0.9231114139317153,
+      "scans_with_no_heart_found": 0,
+      "auroc_entropy": 0.5056,
+      "auroc_disagreement": 0.4957,
+      "auroc_doubt": 0.5027,
+      "auroc_energy": 0.5066
+    },
+    "bias 0.6": {
+      "mean_dice": 0.9222397917356827,
+      "scans_with_no_heart_found": 0,
+      "auroc_entropy": 0.5202,
+      "auroc_disagreement": 0.4976,
+      "auroc_doubt": 0.5145,
+      "auroc_energy": 0.5273
+    }
+  }
+}

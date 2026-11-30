@@ -1,0 +1,53 @@
+{
+  "scans": 100,
+  "mean_dice": 0.9223141969753301,
+  "scores": {
+    "By entropy": {
+      "kept_mean_dice": {
+        "1.0": 0.92231419697533,
+        "0.9": 0.9253680672136955,
+        "0.8": 0.9290929883387499,
+        "0.7": 0.9312283713347331
+      },
+      "rank_correlation_with_error": 0.7025142514251425
+    },
+    "By disagreement": {
+      "kept_mean_dice": {
+        "1.0": 0.9223141969753301,
+        "0.9": 0.9252951698888942,
+        "0.8": 0.9278267991115541,
+        "0.7": 0.9325791932891108
+      },
+      "rank_correlation_with_error": 0.7048064806480647
+    },
+    "Best possible": {
+      "kept_mean_dice": {
+        "1.0": 0.9223141969753301,
+        "0.9": 0.9296403665960271,
+        "0.8": 0.9339043625864164,
+        "0.7": 0.9372760214941653
+      },
+      "rank_correlation_with_error": 0.9999999999999999
+    }
+  },
+  "worst_tenth": [
+    "patient120 ES",
+    "patient142 ES",
+    "patient126 ES",
+    "patient138 ES",
+    "patient102 ES",
+    "patient144 ES",
+    "patient114 ES",
+    "patient135 ES",
+    "patient123 ES",
+    "patient118 ES"
+  ],
+  "worst_tenth_caught_in_top_fifth": [
+    "patient120 ES",
+    "patient142 ES",
+    "patient138 ES",
+    "patient114 ES",
+    "patient135 ES",
+    "patient118 ES"
+  ]
+}
